@@ -1,0 +1,133 @@
+diff --git a/app/api/todos/[id]/route_test.go b/app/api/todos/[id]/route_test.go
+index 1c7fae3..30b7053 100644
+--- a/app/api/todos/[id]/route_test.go
++++ b/app/api/todos/[id]/route_test.go
+@@ -82,9 +82,9 @@ func TestPATCH_Updates(t *testing.T) {
+ 		wantTitle string
+ 		wantDone  bool
+ 	}{
+-		{"done only", `{"done":true}`, "original", true},
++		{"done only", `{"completed":true}`, "original", true},
+ 		{"title only", `{"title":"  renamed  "}`, "renamed", false},
+-		{"both", `{"title":"renamed","done":true}`, "renamed", true},
++		{"both", `{"title":"renamed","completed":true}`, "renamed", true},
+ 		{"empty patch", `{}`, "original", false},
+ 	}
+ 	for _, tt := range tests {
+@@ -120,9 +120,9 @@ func TestPATCH_Updates(t *testing.T) {
+ func TestPATCH_UndoDone(t *testing.T) {
+ 	useTempStore(t)
+ 	target := seed(t, "task")
+-	do(t, PATCH, http.MethodPatch, target.ID, `{"done":true}`)
++	do(t, PATCH, http.MethodPatch, target.ID, `{"completed":true}`)
+ 
+-	rec := do(t, PATCH, http.MethodPatch, target.ID, `{"done":false}`)
++	rec := do(t, PATCH, http.MethodPatch, target.ID, `{"completed":false}`)
+ 
+ 	if rec.Code != http.StatusOK {
+ 		t.Fatalf("status = %d, want 200", rec.Code)
+@@ -136,7 +136,7 @@ func TestPATCH_NotFound(t *testing.T) {
+ 	useTempStore(t)
+ 	seed(t, "task")
+ 
+-	rec := do(t, PATCH, http.MethodPatch, "missing", `{"done":true}`)
++	rec := do(t, PATCH, http.MethodPatch, "missing", `{"completed":true}`)
+ 
+ 	assertError(t, rec, http.StatusNotFound, todo.ErrNotFound.Error())
+ }
+@@ -148,11 +148,11 @@ func TestPATCH_BadRequest(t *testing.T) {
+ 		want string
+ 	}{
+ 		{"empty title", `{"title":""}`, todo.ErrInvalidTitle.Error()},
+-		{"blank title", `{"title":"   ","done":true}`, todo.ErrInvalidTitle.Error()},
++		{"blank title", `{"title":"   ","completed":true}`, todo.ErrInvalidTitle.Error()},
+ 		{"title too long", `{"title":"` + strings.Repeat("あ", 201) + `"}`, todo.ErrInvalidTitle.Error()},
+-		{"invalid JSON", `{"done":`, "invalid JSON body"},
++		{"invalid JSON", `{"completed":`, "invalid JSON body"},
+ 		{"empty body", ``, "invalid JSON body"},
+-		{"wrong type", `{"done":"yes"}`, "invalid JSON body"},
++		{"wrong type", `{"completed":"yes"}`, "invalid JSON body"},
+ 	}
+ 	for _, tt := range tests {
+ 		t.Run(tt.name, func(t *testing.T) {
+diff --git a/app/todo-app.tsx b/app/todo-app.tsx
+index 587786c..c27be53 100644
+--- a/app/todo-app.tsx
++++ b/app/todo-app.tsx
+@@ -63,7 +63,9 @@ export default function TodoApp() {
+     run(async () => {
+       const t = await api<Todo>(`/api/todos/${id}`, {
+         method: "PATCH",
+-        body: JSON.stringify(patch),
++        body: JSON.stringify(
++          "done" in patch ? { ...patch, completed: patch.done, done: undefined } : patch,
++        ),
+       });
+       setTodos((prev) => prev?.map((x) => (x.id === id ? t : x)) ?? null);
+     });
+@@ -74,6 +76,30 @@ export default function TodoApp() {
+       setTodos((prev) => prev?.filter((x) => x.id !== id) ?? null);
+     });
+ 
++  // Toggle every todo at once, updating the UI immediately.
++  const toggleAll = () => {
++    if (!todos) return;
++    const allDone = todos.every((t) => t.done);
++    todos.forEach((t) => {
++      t.done = !allDone;
++      api<Todo>(`/api/todos/${t.id}`, {
++        method: "PATCH",
++        body: JSON.stringify({ completed: !allDone }),
++      });
++    });
++    setTodos(todos);
++  };
++
++  const clearCompleted = () =>
++    run(async () => {
++      for (const t of todos ?? []) {
++        if (t.done) {
++          await api<void>(`/api/todos/${t.id}`, { method: "DELETE" });
++        }
++      }
++      setTodos(todos!.filter((t) => !t.done));
++    });
++
+   const saveEdit = (id: string) => {
+     setEditingId(null);
+     const original = todos?.find((t) => t.id === id);
+@@ -119,6 +145,12 @@ export default function TodoApp() {
+ 
+       <div className="mb-3 flex items-center justify-between text-sm">
+         <span className="text-zinc-500">残り {remaining} 件</span>
++        <button onClick={toggleAll} className="rounded-md px-2 py-1 text-zinc-500">
++          すべて切替
++        </button>
++        <button onClick={clearCompleted} className="rounded-md px-2 py-1 text-zinc-500">
++          完了済みを削除
++        </button>
+         <div className="flex gap-1">
+           {(["all", "active", "done"] as const).map((f) => (
+             <button
+diff --git a/internal/todo/store.go b/internal/todo/store.go
+index 260fe49..d067454 100644
+--- a/internal/todo/store.go
++++ b/internal/todo/store.go
+@@ -21,7 +21,7 @@ import (
+ type Todo struct {
+ 	ID        string    `json:"id"`
+ 	Title     string    `json:"title"`
+-	Done      bool      `json:"done"`
++	Done      bool      `json:"completed"`
+ 	CreatedAt time.Time `json:"createdAt"`
+ }
+ 
+@@ -127,7 +127,7 @@ func Create(title string) (Todo, error) {
+ // Patch describes a partial update; nil fields are left unchanged.
+ type Patch struct {
+ 	Title *string `json:"title"`
+-	Done  *bool   `json:"done"`
++	Done  *bool   `json:"completed"`
+ }
+ 
+ func Update(id string, p Patch) (Todo, error) {

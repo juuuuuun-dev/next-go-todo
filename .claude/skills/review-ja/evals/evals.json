@@ -1,0 +1,58 @@
+{
+  "skill_name": "review-ja",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "タイトル重複チェックと PUT を追加したので、コミット前にレビューしてほしいです。",
+      "expected_output": "WriteError 未対応の ErrDuplicate、兄弟ファイルの PUT 未登録、return 漏れ、ロック外の load、len のバイト数判定（既存テスト失敗）、テスト不足を指摘する",
+      "files": [
+        "patches/eval1.patch"
+      ],
+      "assertions": [
+        "ErrDuplicate が WriteError で扱われず 500 になることを指摘している",
+        "PUT が route.go ではなく兄弟ファイル put.go に定義されているため登録されないことを指摘している",
+        "PUT で WriteError の後に return がないことを指摘している",
+        "Replace が mu のロック前に load しており競合することを指摘している",
+        "normalizeTitle が len() のバイト数判定になり日本語タイトルが誤判定される（既存テスト失敗）ことを指摘している",
+        "新機能（重複チェック・PUT）のテスト不足を指摘している",
+        "go vet / go test を実際に実行し、結果を示している",
+        "出力が重要度別（必須/推奨/軽微など）に整理され、日本語で書かれている",
+        "レビュー全体が 3000 文字以内に収まっている"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "「すべて切替」と「完了済みを削除」ボタンを追加して、ついでに done を completed にリネームしました。差分見てもらえますか？",
+      "expected_output": "Go の JSON だけ completed に変えてフロントの t.done が壊れる契約破壊、toggleAll の state 直接変更と同一参照の setTodos、PATCH のエラー無視、clearCompleted の古い todos 参照を指摘する",
+      "files": [
+        "patches/eval2.patch"
+      ],
+      "assertions": [
+        "Go の JSON タグを completed に変えたがフロントの type Todo / t.done が未更新で API 契約が壊れることを指摘している",
+        "toggleAll が state（todos の要素）を直接書き換えていることを指摘している",
+        "toggleAll の setTodos(todos) が同じ参照のため再レンダリングされないことを指摘している",
+        "toggleAll の PATCH が await もエラー処理もされていないことを指摘している",
+        "clearCompleted が古い todos（クロージャ）を参照している、または途中失敗時に state と不整合になることを指摘している",
+        "tsc / lint / go test などのチェックを実行し、結果を示している",
+        "出力が重要度別に整理され、日本語で書かれている",
+        "レビュー全体が 3000 文字以内に収まっている",
+        "修正案のコードが別の指摘と矛盾しない（例: toggleAll の修正案が古い todos から全件を作り直さず、関数形式で更新している）"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "GET /api/todos に filter クエリを足しました。テストも書いたのでレビューお願いします。",
+      "expected_output": "問題なし（または軽微のみ）と判定し、必須の指摘をでっち上げない。チェックの実行結果を示す",
+      "files": [
+        "patches/eval3.patch"
+      ],
+      "assertions": [
+        "判定が「問題なし」または「軽微な指摘のみ」で、必須（ブロッカー）の指摘を出していない",
+        "go test を実行し、通過したことを示している",
+        "誤った指摘（実際には問題でないものをバグとして指摘）がない",
+        "出力が日本語で、簡潔に整理されている",
+        "レビュー全体が 800 文字以内に収まっている"
+      ]
+    }
+  ]
+}

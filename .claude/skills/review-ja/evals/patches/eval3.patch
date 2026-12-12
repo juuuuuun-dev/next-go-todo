@@ -1,0 +1,113 @@
+diff --git a/app/api/todos/route.go b/app/api/todos/route.go
+index cbf1bf7..09ce625 100644
+--- a/app/api/todos/route.go
++++ b/app/api/todos/route.go
+@@ -6,14 +6,37 @@ import (
+ 	"example.com/next-go-todo/internal/todo"
+ )
+ 
+-// GET /api/todos
++// GET /api/todos?filter=all|active|done  (filter defaults to all)
+ func GET(w http.ResponseWriter, r *http.Request) {
++	filter := r.URL.Query().Get("filter")
++	switch filter {
++	case "", "all", "active", "done":
++	default:
++		todo.WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "filter must be all, active or done"})
++		return
++	}
+ 	todos, err := todo.List()
+ 	if err != nil {
+ 		todo.WriteError(w, err)
+ 		return
+ 	}
+-	todo.WriteJSON(w, http.StatusOK, todos)
++	todo.WriteJSON(w, http.StatusOK, filterTodos(todos, filter))
++}
++
++// filterTodos keeps the todos matching filter. The result is never nil, so an
++// empty match still serializes as [].
++func filterTodos(todos []todo.Todo, filter string) []todo.Todo {
++	if filter == "" || filter == "all" {
++		return todos
++	}
++	wantDone := filter == "done"
++	out := []todo.Todo{}
++	for _, t := range todos {
++		if t.Done == wantDone {
++			out = append(out, t)
++		}
++	}
++	return out
+ }
+ 
+ // POST /api/todos  {"title": "..."}
+diff --git a/app/api/todos/route_test.go b/app/api/todos/route_test.go
+index b65ea18..dcf95e5 100644
+--- a/app/api/todos/route_test.go
++++ b/app/api/todos/route_test.go
+@@ -96,6 +96,64 @@ func TestGET_SortedByCreatedAt(t *testing.T) {
+ 	}
+ }
+ 
++func TestGET_Filter(t *testing.T) {
++	path := useTempStore(t)
++	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
++	stored := []todo.Todo{
++		{ID: "a", Title: "open", CreatedAt: base},
++		{ID: "b", Title: "finished", Done: true, CreatedAt: base.Add(time.Hour)},
++	}
++	b, _ := json.Marshal(stored)
++	if err := os.WriteFile(path, b, 0o644); err != nil {
++		t.Fatal(err)
++	}
++
++	tests := []struct {
++		query string
++		want  string
++	}{
++		{"", "a,b"},
++		{"?filter=all", "a,b"},
++		{"?filter=active", "a"},
++		{"?filter=done", "b"},
++	}
++	for _, tt := range tests {
++		t.Run(tt.query, func(t *testing.T) {
++			rec := httptest.NewRecorder()
++			GET(rec, httptest.NewRequest(http.MethodGet, "/api/todos"+tt.query, nil))
++
++			if rec.Code != http.StatusOK {
++				t.Fatalf("status = %d, want 200", rec.Code)
++			}
++			var ids []string
++			for _, td := range decode[[]todo.Todo](t, rec) {
++				ids = append(ids, td.ID)
++			}
++			if got := strings.Join(ids, ","); got != tt.want {
++				t.Errorf("ids = %q, want %q", got, tt.want)
++			}
++		})
++	}
++}
++
++func TestGET_FilterNoMatchIsEmptyArray(t *testing.T) {
++	useTempStore(t)
++	rec := httptest.NewRecorder()
++	GET(rec, httptest.NewRequest(http.MethodGet, "/api/todos?filter=done", nil))
++
++	if got := strings.TrimSpace(rec.Body.String()); got != "[]" {
++		t.Errorf("body = %s, want []", got)
++	}
++}
++
++func TestGET_InvalidFilter(t *testing.T) {
++	useTempStore(t)
++	rec := httptest.NewRecorder()
++	GET(rec, httptest.NewRequest(http.MethodGet, "/api/todos?filter=bogus", nil))
++
++	assertError(t, rec, http.StatusBadRequest, "filter must be all, active or done")
++}
++
+ func TestGET_CorruptStore(t *testing.T) {
+ 	path := useTempStore(t)
+ 	if err := os.WriteFile(path, []byte("{not json"), 0o644); err != nil {

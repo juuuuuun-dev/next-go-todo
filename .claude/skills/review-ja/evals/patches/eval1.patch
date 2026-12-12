@@ -1,0 +1,88 @@
+diff --git a/app/api/todos/[id]/put.go b/app/api/todos/[id]/put.go
+new file mode 100644
+index 0000000..1ae7414
+--- /dev/null
++++ b/app/api/todos/[id]/put.go
+@@ -0,0 +1,23 @@
++package route
++
++import (
++	"net/http"
++
++	"example.com/next-go-todo/internal/todo"
++)
++
++// PUT /api/todos/:id  {"title": "...", "done": false}
++func PUT(w http.ResponseWriter, r *http.Request) {
++	var body struct {
++		Title string `json:"title"`
++		Done  bool   `json:"done"`
++	}
++	if !todo.DecodeJSON(w, r, &body) {
++		return
++	}
++	t, err := todo.Replace(r.PathValue("id"), body.Title, body.Done)
++	if err != nil {
++		todo.WriteError(w, err)
++	}
++	todo.WriteJSON(w, http.StatusOK, t)
++}
+diff --git a/internal/todo/store.go b/internal/todo/store.go
+index 260fe49..6a49ec6 100644
+--- a/internal/todo/store.go
++++ b/internal/todo/store.go
+@@ -28,6 +28,7 @@ type Todo struct {
+ var (
+ 	ErrNotFound     = errors.New("todo not found")
+ 	ErrInvalidTitle = errors.New("title must be 1-200 characters")
++	ErrDuplicate    = errors.New("todo with the same title already exists")
+ )
+ 
+ const maxTitleLen = 200
+@@ -82,7 +83,7 @@ func save(todos []Todo) error {
+ 
+ func normalizeTitle(title string) (string, error) {
+ 	title = strings.TrimSpace(title)
+-	if title == "" || len([]rune(title)) > maxTitleLen {
++	if title == "" || len(title) > maxTitleLen {
+ 		return "", ErrInvalidTitle
+ 	}
+ 	return title, nil
+@@ -119,6 +120,11 @@ func Create(title string) (Todo, error) {
+ 	if err != nil {
+ 		return Todo{}, err
+ 	}
++	for _, existing := range todos {
++		if strings.EqualFold(existing.Title, title) {
++			return Todo{}, ErrDuplicate
++		}
++	}
+ 	t := Todo{ID: newID(), Title: title, CreatedAt: time.Now().UTC()}
+ 	todos = append(todos, t)
+ 	return t, save(todos)
+@@ -173,3 +179,25 @@ func Delete(id string) error {
+ 	}
+ 	return ErrNotFound
+ }
++
++// Replace overwrites a todo's title and done state.
++func Replace(id string, title string, done bool) (Todo, error) {
++	title, err := normalizeTitle(title)
++	if err != nil {
++		return Todo{}, err
++	}
++	todos, err := load()
++	if err != nil {
++		return Todo{}, err
++	}
++	mu.Lock()
++	defer mu.Unlock()
++	for i := range todos {
++		if todos[i].ID == id {
++			todos[i].Title = title
++			todos[i].Done = done
++			return todos[i], save(todos)
++		}
++	}
++	return Todo{}, ErrNotFound
++}
