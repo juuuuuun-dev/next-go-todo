@@ -49,7 +49,7 @@ app/todo-app.tsx           クライアント（"use client"）。api<T>() で /
 
 ## API 契約（Go ⇔ フロント）
 
-- レスポンスの JSON は `Todo{id, title, done, createdAt}`（camelCase）。`app/todo-app.tsx` の `type Todo` と一致している必要がある。片方だけ変えたら指摘する。
+- レスポンスの JSON の形は `internal/todo/store.go` の `Todo` 構造体（JSON タグ、camelCase）が正本。`app/todo-app.tsx` の `type Todo` と突き合わせて一致しているか確認し、片方だけ変わっていたら指摘する。
 - エラー時のボディは `{"error": "..."}`。フロントの `api<T>()` は `body.error` を表示する。
 - `DELETE` は `204` でボディなし。フロントは `res.status === 204` のときパースしない。204 以外の成功ステータスでボディを空にすると、フロントの `res.json()` が失敗する。
 - `Content-Type: application/json` はテストで検証されている（`decode` ヘルパー）。

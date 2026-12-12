@@ -2,7 +2,11 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 
-type Priority = "high" | "medium" | "low";
+// Values must match the Priority constants in internal/todo/store.go.
+// The array order is the display order.
+const PRIORITIES = ["high", "medium", "low"] as const;
+
+type Priority = (typeof PRIORITIES)[number];
 
 type Todo = {
   id: string;
@@ -11,8 +15,6 @@ type Todo = {
   priority: Priority;
   createdAt: string;
 };
-
-const PRIORITIES: Priority[] = ["high", "medium", "low"];
 
 const PRIORITY_LABEL: Record<Priority, string> = {
   high: "高",
