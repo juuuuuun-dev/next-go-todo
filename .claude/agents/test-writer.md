@@ -94,7 +94,9 @@ go test ./internal/... ./app/api/todos/
 - `app/todo-app.tsx` は `"use client"` のコンポーネント。React Testing Library で描画し、
   `fetch` は `vi.stubGlobal('fetch', vi.fn(...))` でモックする（実サーバーを叩かない）。各テスト後に `vi.unstubAllGlobals()` と `cleanup()`。
 - API 契約（Go 側と一致させる）に沿ったモックレスポンスを返す：
-  - `Todo` は `{ id, title, done, createdAt }`（camelCase、`createdAt` は ISO 文字列）
+  - `Todo` の形は `internal/todo/store.go` の `Todo` 構造体（JSON タグ）が正本。モックはそれに合わせ、
+    `app/todo-app.tsx` の `type Todo` とも一致させる。JSON は camelCase、`createdAt` は ISO 文字列
+  - `priority` の値は `store.go` の `Priority` 定数を参照。省略や旧データは `"medium"` として扱われる
   - エラーは `{ "error": "..." }` + 4xx/5xx → 画面にそのメッセージが表示されること
   - `DELETE` は `status: 204` でボディなし（`new Response(null, { status: 204 })`）
 - 検証するもの：初期ロード（GET）、追加（POST・空白だけのタイトルは送信されない）、完了切り替え・編集（PATCH）、
