@@ -1,5 +1,6 @@
 ---
 name: review-ja
+model: sonnet
 description: >
   未コミットの変更（git diff・ステージ済み・新規ファイル）を日本語でコードレビューし、
   バグ・正しさ、このリポジトリ固有の規約（Next.js 16.5 の Go Route Handler / route.go、
