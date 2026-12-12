@@ -6,7 +6,7 @@ import (
 	"example.com/next-go-todo/internal/todo"
 )
 
-// PATCH /api/todos/:id  {"title"?: "...", "done"?: true}
+// PATCH /api/todos/:id  {"title"?: "...", "done"?: true, "priority"?: "high"|"medium"|"low"}
 func PATCH(w http.ResponseWriter, r *http.Request) {
 	var p todo.Patch
 	if !todo.DecodeJSON(w, r, &p) {

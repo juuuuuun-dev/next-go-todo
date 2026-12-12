@@ -192,3 +192,68 @@ func TestPOST_BadRequest(t *testing.T) {
 		})
 	}
 }
+
+func TestPOST_Priority(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		want todo.Priority
+	}{
+		{"default is medium", `{"title":"a"}`, todo.PriorityMedium},
+		{"empty is medium", `{"title":"a","priority":""}`, todo.PriorityMedium},
+		{"high", `{"title":"a","priority":"high"}`, todo.PriorityHigh},
+		{"medium", `{"title":"a","priority":"medium"}`, todo.PriorityMedium},
+		{"low", `{"title":"a","priority":"low"}`, todo.PriorityLow},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			useTempStore(t)
+
+			rec := do(t, POST, http.MethodPost, tt.body)
+
+			if rec.Code != http.StatusCreated {
+				t.Fatalf("status = %d, want 201 (body %s)", rec.Code, rec.Body.String())
+			}
+			if got := decode[todo.Todo](t, rec).Priority; got != tt.want {
+				t.Errorf("priority = %q, want %q", got, tt.want)
+			}
+			list := decode[[]todo.Todo](t, do(t, GET, http.MethodGet, ""))
+			if len(list) != 1 || list[0].Priority != tt.want {
+				t.Errorf("stored = %+v, want priority %q", list, tt.want)
+			}
+		})
+	}
+}
+
+func TestPOST_InvalidPriority(t *testing.T) {
+	for _, body := range []string{
+		`{"title":"a","priority":"urgent"}`,
+		`{"title":"a","priority":"HIGH"}`,
+	} {
+		t.Run(body, func(t *testing.T) {
+			useTempStore(t)
+
+			rec := do(t, POST, http.MethodPost, body)
+
+			assertError(t, rec, http.StatusBadRequest, todo.ErrInvalidPriority.Error())
+			if n := len(decode[[]todo.Todo](t, do(t, GET, http.MethodGet, ""))); n != 0 {
+				t.Errorf("store has %d todos, want 0", n)
+			}
+		})
+	}
+}
+
+func TestGET_LegacyTodoDefaultsToMedium(t *testing.T) {
+	path := useTempStore(t)
+	// Data saved before priorities existed has no "priority" field.
+	legacy := `[{"id":"a","title":"old","done":false,"createdAt":"2026-01-01T00:00:00Z"}]`
+	if err := os.WriteFile(path, []byte(legacy), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	got := decode[[]todo.Todo](t, do(t, GET, http.MethodGet, ""))
+
+	if len(got) != 1 || got[0].Priority != todo.PriorityMedium {
+		t.Errorf("got %+v, want priority medium", got)
+	}
+}

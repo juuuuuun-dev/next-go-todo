@@ -24,7 +24,7 @@ func useTempStore(t *testing.T) {
 
 func seed(t *testing.T, title string) todo.Todo {
 	t.Helper()
-	td, err := todo.Create(title)
+	td, err := todo.Create(title, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,4 +223,50 @@ func TestDELETE_Twice(t *testing.T) {
 	rec := do(t, DELETE, http.MethodDelete, target.ID, "")
 
 	assertError(t, rec, http.StatusNotFound, todo.ErrNotFound.Error())
+}
+
+func TestPATCH_Priority(t *testing.T) {
+	useTempStore(t)
+	target := seed(t, "task")
+	if target.Priority != todo.PriorityMedium {
+		t.Fatalf("seed priority = %q, want medium", target.Priority)
+	}
+
+	rec := do(t, PATCH, http.MethodPatch, target.ID, `{"priority":"high"}`)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (body %s)", rec.Code, rec.Body.String())
+	}
+	if got := decode[todo.Todo](t, rec); got.Priority != todo.PriorityHigh || got.Title != "task" {
+		t.Errorf("response = %+v, want priority high, title unchanged", got)
+	}
+	if got := stored(t)[target.ID].Priority; got != todo.PriorityHigh {
+		t.Errorf("stored priority = %q, want high", got)
+	}
+
+	// A patch without priority leaves it unchanged.
+	do(t, PATCH, http.MethodPatch, target.ID, `{"done":true}`)
+	if got := stored(t)[target.ID].Priority; got != todo.PriorityHigh {
+		t.Errorf("priority after done-only patch = %q, want high", got)
+	}
+}
+
+func TestPATCH_InvalidPriority(t *testing.T) {
+	for _, body := range []string{
+		`{"priority":"urgent"}`,
+		`{"priority":""}`,
+		`{"priority":"x","done":true}`,
+	} {
+		t.Run(body, func(t *testing.T) {
+			useTempStore(t)
+			target := seed(t, "task")
+
+			rec := do(t, PATCH, http.MethodPatch, target.ID, body)
+
+			assertError(t, rec, http.StatusBadRequest, todo.ErrInvalidPriority.Error())
+			if got := stored(t)[target.ID]; got.Priority != todo.PriorityMedium || got.Done {
+				t.Errorf("stored = %+v, want unchanged", got)
+			}
+		})
+	}
 }

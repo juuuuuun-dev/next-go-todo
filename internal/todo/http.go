@@ -19,7 +19,7 @@ func WriteError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ErrNotFound):
 		WriteJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
-	case errors.Is(err, ErrInvalidTitle):
+	case errors.Is(err, ErrInvalidTitle), errors.Is(err, ErrInvalidPriority):
 		WriteJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 	default:
 		log.Printf("todo: %v", err)

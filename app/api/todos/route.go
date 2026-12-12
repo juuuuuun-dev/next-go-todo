@@ -16,15 +16,16 @@ func GET(w http.ResponseWriter, r *http.Request) {
 	todo.WriteJSON(w, http.StatusOK, todos)
 }
 
-// POST /api/todos  {"title": "..."}
+// POST /api/todos  {"title": "...", "priority"?: "high"|"medium"|"low"}
 func POST(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Title string `json:"title"`
+		Title    string        `json:"title"`
+		Priority todo.Priority `json:"priority"`
 	}
 	if !todo.DecodeJSON(w, r, &body) {
 		return
 	}
-	t, err := todo.Create(body.Title)
+	t, err := todo.Create(body.Title, body.Priority)
 	if err != nil {
 		todo.WriteError(w, err)
 		return

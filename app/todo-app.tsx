@@ -2,11 +2,28 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 
+type Priority = "high" | "medium" | "low";
+
 type Todo = {
   id: string;
   title: string;
   done: boolean;
+  priority: Priority;
   createdAt: string;
+};
+
+const PRIORITIES: Priority[] = ["high", "medium", "low"];
+
+const PRIORITY_LABEL: Record<Priority, string> = {
+  high: "高",
+  medium: "中",
+  low: "低",
+};
+
+const PRIORITY_STYLE: Record<Priority, string> = {
+  high: "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300",
+  medium: "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
+  low: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300",
 };
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
@@ -26,6 +43,7 @@ type Filter = "all" | "active" | "done";
 export default function TodoApp() {
   const [todos, setTodos] = useState<Todo[] | null>(null);
   const [title, setTitle] = useState("");
+  const [priority, setPriority] = useState<Priority>("medium");
   const [filter, setFilter] = useState<Filter>("all");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
@@ -52,14 +70,15 @@ export default function TodoApp() {
     run(async () => {
       const t = await api<Todo>("/api/todos", {
         method: "POST",
-        body: JSON.stringify({ title }),
+        body: JSON.stringify({ title, priority }),
       });
       setTodos((prev) => [...(prev ?? []), t]);
       setTitle("");
+      setPriority("medium");
     });
   };
 
-  const updateTodo = (id: string, patch: Partial<Pick<Todo, "title" | "done">>) =>
+  const updateTodo = (id: string, patch: Partial<Pick<Todo, "title" | "done" | "priority">>) =>
     run(async () => {
       const t = await api<Todo>(`/api/todos/${id}`, {
         method: "PATCH",
@@ -102,6 +121,18 @@ export default function TodoApp() {
           maxLength={200}
           className="flex-1 rounded-lg border border-zinc-300 bg-transparent px-3 py-2 outline-none focus:border-zinc-500 dark:border-zinc-700"
         />
+        <select
+          value={priority}
+          onChange={(e) => setPriority(e.target.value as Priority)}
+          aria-label="優先度"
+          className="rounded-lg border border-zinc-300 bg-transparent px-2 py-2 outline-none focus:border-zinc-500 dark:border-zinc-700"
+        >
+          {PRIORITIES.map((p) => (
+            <option key={p} value={p}>
+              優先度: {PRIORITY_LABEL[p]}
+            </option>
+          ))}
+        </select>
         <button
           type="submit"
           disabled={!title.trim()}
@@ -149,6 +180,18 @@ export default function TodoApp() {
                 aria-label={`${t.title} を完了にする`}
                 className="size-4"
               />
+              <select
+                value={t.priority}
+                onChange={(e) => updateTodo(t.id, { priority: e.target.value as Priority })}
+                aria-label={`${t.title} の優先度`}
+                className={`cursor-pointer appearance-none rounded px-2 py-0.5 text-center text-xs font-medium ${PRIORITY_STYLE[t.priority]}`}
+              >
+                {PRIORITIES.map((p) => (
+                  <option key={p} value={p}>
+                    {PRIORITY_LABEL[p]}
+                  </option>
+                ))}
+              </select>
               {editingId === t.id ? (
                 <input
                   autoFocus

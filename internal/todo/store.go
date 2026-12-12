@@ -18,16 +18,27 @@ import (
 	"time"
 )
 
+// Priority is a todo's priority label.
+type Priority string
+
+const (
+	PriorityHigh   Priority = "high"
+	PriorityMedium Priority = "medium"
+	PriorityLow    Priority = "low"
+)
+
 type Todo struct {
 	ID        string    `json:"id"`
 	Title     string    `json:"title"`
 	Done      bool      `json:"done"`
+	Priority  Priority  `json:"priority"`
 	CreatedAt time.Time `json:"createdAt"`
 }
 
 var (
-	ErrNotFound     = errors.New("todo not found")
-	ErrInvalidTitle = errors.New("title must be 1-200 characters")
+	ErrNotFound        = errors.New("todo not found")
+	ErrInvalidTitle    = errors.New("title must be 1-200 characters")
+	ErrInvalidPriority = errors.New("priority must be one of high, medium, low")
 )
 
 const maxTitleLen = 200
@@ -52,6 +63,12 @@ func load() ([]Todo, error) {
 	var todos []Todo
 	if err := json.Unmarshal(b, &todos); err != nil {
 		return nil, err
+	}
+	// Todos saved before priorities existed default to medium.
+	for i := range todos {
+		if todos[i].Priority == "" {
+			todos[i].Priority = PriorityMedium
+		}
 	}
 	return todos, nil
 }
@@ -88,6 +105,17 @@ func normalizeTitle(title string) (string, error) {
 	return title, nil
 }
 
+// normalizePriority validates p; the empty string means the default (medium).
+func normalizePriority(p Priority) (Priority, error) {
+	switch p {
+	case "":
+		return PriorityMedium, nil
+	case PriorityHigh, PriorityMedium, PriorityLow:
+		return p, nil
+	}
+	return "", ErrInvalidPriority
+}
+
 func newID() string {
 	b := make([]byte, 8)
 	rand.Read(b)
@@ -108,9 +136,13 @@ func List() ([]Todo, error) {
 	return todos, nil
 }
 
-func Create(title string) (Todo, error) {
+// Create adds a todo. An empty priority defaults to medium.
+func Create(title string, priority Priority) (Todo, error) {
 	title, err := normalizeTitle(title)
 	if err != nil {
+		return Todo{}, err
+	}
+	if priority, err = normalizePriority(priority); err != nil {
 		return Todo{}, err
 	}
 	mu.Lock()
@@ -119,15 +151,16 @@ func Create(title string) (Todo, error) {
 	if err != nil {
 		return Todo{}, err
 	}
-	t := Todo{ID: newID(), Title: title, CreatedAt: time.Now().UTC()}
+	t := Todo{ID: newID(), Title: title, Priority: priority, CreatedAt: time.Now().UTC()}
 	todos = append(todos, t)
 	return t, save(todos)
 }
 
 // Patch describes a partial update; nil fields are left unchanged.
 type Patch struct {
-	Title *string `json:"title"`
-	Done  *bool   `json:"done"`
+	Title    *string   `json:"title"`
+	Done     *bool     `json:"done"`
+	Priority *Priority `json:"priority"`
 }
 
 func Update(id string, p Patch) (Todo, error) {
@@ -135,6 +168,17 @@ func Update(id string, p Patch) (Todo, error) {
 	if p.Title != nil {
 		var err error
 		if title, err = normalizeTitle(*p.Title); err != nil {
+			return Todo{}, err
+		}
+	}
+	var priority Priority
+	if p.Priority != nil {
+		// An explicit "" is rejected so a PATCH cannot silently reset it.
+		if *p.Priority == "" {
+			return Todo{}, ErrInvalidPriority
+		}
+		var err error
+		if priority, err = normalizePriority(*p.Priority); err != nil {
 			return Todo{}, err
 		}
 	}
@@ -153,6 +197,9 @@ func Update(id string, p Patch) (Todo, error) {
 		}
 		if p.Done != nil {
 			todos[i].Done = *p.Done
+		}
+		if p.Priority != nil {
+			todos[i].Priority = priority
 		}
 		return todos[i], save(todos)
 	}
